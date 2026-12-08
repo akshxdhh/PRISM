@@ -1,0 +1,59 @@
+{
+    "schemaVersion": 1,
+    "window": {
+        "title": "PRISM",
+        "width": 1440,
+        "height": 900,
+        "maximized": false,
+        "vsync": true
+    },
+    "renderer": {
+        "clearColor": [0.0314, 0.0353, 0.0314, 1.0],
+        "showCalibrationGrid": true,
+        "fitToWindow": true,
+        "showAsciiPreview": true,
+        "previewQuality": "Balanced",
+        "adaptivePreviewResolution": true
+    },
+    "ascii": {
+        "density": 60,
+        "characterSet": "Standard",
+        "characterScale": 1.0,
+        "characterSpacing": 1.0,
+        "colourMode": "Full RGB",
+        "edgeSensitivity": 1.0,
+        "temporalStability": 0.70
+    },
+    "video": {
+        "lastOpenedPath": "",
+        "loopPlayback": true,
+        "playbackSpeed": 1.0
+    },
+    "effects": {
+        "enabled": true,
+        "brightness": 0.0,
+        "contrast": 1.0,
+        "gamma": 1.0,
+        "saturation": 1.0,
+        "detailEnhancement": 0.35,
+        "effectIntensity": 1.0,
+        "selectedEffect": "None",
+        "bloom": { "enabled": false, "intensity": 0.45 },
+        "glow": { "enabled": false, "intensity": 0.40 },
+        "scanlines": { "enabled": false, "intensity": 0.35 },
+        "chromaticAberration": { "enabled": false, "intensity": 0.35 },
+        "filmGrain": { "enabled": false, "intensity": 0.25 },
+        "glitch": { "enabled": false, "intensity": 0.30 },
+        "waveDistortion": { "enabled": false, "intensity": 0.30 },
+        "colourGradients": { "enabled": false, "intensity": 0.40 }
+    },
+    "export": {
+        "outputDirectory": "exports",
+        "defaultFormat": "ansi_txt",
+        "includeTrailingNewline": true
+    },
+    "logging": {
+        "minLevel": "INFO",
+        "logToFile": true
+    }
+}
