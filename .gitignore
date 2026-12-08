@@ -1,0 +1,24 @@
+# Build & packaging directories
+/build/
+/dist/
+/out/
+/cmake-build-*/
+/.vs/
+/.cache/
+/Testing/
+
+# Runtime generated config, logs & temporary artifacts
+/config/
+/logs/
+/exports/
+*.log
+*.tmp
+*.bak
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+*.user
+*.suo
+*.sln
+*.vcxproj*

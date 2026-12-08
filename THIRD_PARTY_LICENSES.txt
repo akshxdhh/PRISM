@@ -1,0 +1,59 @@
+PRISM - Third-Party Software Notices & Licensing
+===================================================
+
+This distribution of PRISM runs 100% locally offline on Windows and includes or
+dynamically links the following third-party open-source components:
+
+1. FFmpeg (libavformat, libavcodec, libavutil, libswscale, libswresample)
+   Version: n8.1.4-4-g49be4137df (Win64 GPL shared build 8.1)
+   License: GNU General Public License v3.0 (GPLv3) with Version 3 codecs/libs
+   Build Configuration Highlights:
+     --enable-gpl --enable-version3 --enable-shared --enable-libx264
+     --enable-libx265 --enable-libvpx --enable-libopus --enable-libvorbis
+   Bundled Shared Libraries:
+     - avcodec-62.dll
+     - avformat-62.dll
+     - avutil-60.dll
+     - swresample-6.dll
+     - swscale-9.dll
+   Source Code & License Compliance:
+     The complete GNU GPL v3.0 license text is included alongside this file in
+     LICENSE. The upstream FFmpeg source archive corresponding to this build is
+     published by FFmpeg / BtbN FFmpeg-Builds:
+       https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-07-13-42/ffmpeg-n8.1.4-4-g49be4137df-win64-gpl-shared-8.1.zip
+       https://ffmpeg.org/download.html
+     Note: Because libx264/libx265 require GPLv3 when bundled, redistributing
+     PRISM together with these GPLv3 FFmpeg DLLs must keep the combined work
+     under GNU GPLv3 terms, retain copyright/license notices, and preserve
+     corresponding source code access.
+
+2. GLFW 3.4 (statically linked)
+   License: zlib/libpng License
+   URL: https://www.glfw.org/
+
+3. GLAD 2.0.8 (OpenGL 4.6 Core loader, statically linked)
+   License: MIT License (generator) / Public Domain & Apache 2.0 (khronos headers)
+   URL: https://github.com/Dav1dde/glad
+
+4. Dear ImGui v1.91.8-docking (statically linked)
+   License: MIT License
+   URL: https://github.com/ocornut/imgui
+
+5. nlohmann/json v3.11.3 (header-only)
+   License: MIT License
+   URL: https://github.com/nlohmann/json
+
+6. MinGW-w64 / WinLibs GCC Runtime (statically linked -static-libgcc -static-libstdc++ libwinpthread)
+   License: GCC Runtime Library Exception v3.1 & ZPL 2.1 / MIT
+
+7. Bebas Neue Font (assets/fonts/BebasNeue-Regular.ttf)
+   License: SIL Open Font License 1.1 (assets/fonts/BebasNeue-OFL.txt)
+   URL: https://github.com/google/fonts/tree/main/ofl/bebasneue
+
+8. Inter Font (assets/fonts/Inter-Variable.ttf)
+   License: SIL Open Font License 1.1 (assets/fonts/Inter-OFL.txt)
+   URL: https://github.com/google/fonts/tree/main/ofl/inter
+
+9. Oswald Font (assets/fonts/Oswald-Variable.ttf)
+   License: SIL Open Font License 1.1
+   URL: https://github.com/google/fonts/tree/main/ofl/oswald
