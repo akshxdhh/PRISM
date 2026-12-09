@@ -61,7 +61,3 @@ dynamically links the following third-party open-source components:
 10. doctest v2.4.11 (test suite only)
     License: MIT License
     URL: https://github.com/doctest/doctest
-
-11. FreeType 2 (Linux builds via system package; Windows uses native GDI)
-    License: FreeType License (FTL) or GNU GPL v2.0
-    URL: https://freetype.org/

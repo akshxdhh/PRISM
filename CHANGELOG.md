@@ -2,13 +2,10 @@
 
 All notable changes to **PRISM** are documented in this file.
 
-## [Unreleased] - Production Readiness & Automation
+## [Unreleased] - Testing, Benchmarks & Documentation
 
 ### Added
-- **GitHub Actions CI/CD (`.github/workflows/ci.yml`)**: Automated Debug and Release builds on Windows x64 (`windows-ninja-debug`, `windows-ninja-release` + Mesa software OpenGL CTest verification) and Linux x64 (`linux-ninja-debug`, `linux-ninja-release` + `xvfb-run` testing).
-- **Automated Portable Release Pipeline (`.github/workflows/release.yml`)**: Tag-triggered (`v*`) Windows x64 Release build, automated pre-package tests, `scripts/package_windows_release.ps1` execution, strict bundle integrity checks, SHA256 `.sha256` generation, and automatic GitHub Release publishing.
 - **Reproducible Performance Benchmark (`benchmarks/PrismBenchmark.cpp` / `prism_bench`)**: Deterministic synthetic H.264+AAC clip generator measuring decode FPS/ms, queue latency, preview FPS, CPU prep, GPU render time, dropped frames, offline export throughput, and resident RAM across `720p`, `1080p`, `1440p`, and `4K` with CSV/JSON exports.
-- **Linux Build & Platform Abstractions**: Added `linux-ninja-debug` / `linux-ninja-release` CMake presets, FreeType 2 glyph rasterization (`PRISM_HAS_FREETYPE`), `zenity`/`kdialog` native dialog fallback, XDG config/log paths, `/proc/self/statm` working-set reporting, and non-Win32 GLFW window framing.
 - **Expanded CPU Unit Test Coverage (`tests/PrismFoundationTests.cpp`)**: Split tests into `unit` (headless CPU) and `gpu` (OpenGL 4.6) suites and added deterministic tests for `ConfigManager` error paths & round-trip serialization, `VideoDecoder` metadata/audio probing, `BoundedFrameQueue` multi-threaded concurrency/close unblocking, and export configuration/container validation.
 - **Documentation & Issue Templates**: Added `docs/BENCHMARKS.md`, `docs/CROSS_PLATFORM_ASSESSMENT.md`, `docs/screenshots/` gallery, `CHANGELOG.md`, and GitHub issue templates (`.github/ISSUE_TEMPLATE/`).
 

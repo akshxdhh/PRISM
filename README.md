@@ -4,14 +4,13 @@
 
 **Local GPU-Accelerated Video-to-ASCII Studio (C++20 / OpenGL 4.6 Core / FFmpeg)**
 
-[![CI](https://github.com/akshxdhh/PRISM/actions/workflows/ci.yml/badge.svg)](https://github.com/akshxdhh/PRISM/actions/workflows/ci.yml)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20Linux%20(Experimental)-D7FF00?style=flat-square&labelColor=080908)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-D7FF00?style=flat-square&labelColor=080908)
 ![Graphics](https://img.shields.io/badge/OpenGL-4.6%20Core-141613?style=flat-square&labelColor=080908)
 ![License](https://img.shields.io/badge/license-GPL%20v3-303329?style=flat-square&labelColor=080908)
 
 *Signal to ASCII. 100% offline GPU character synthesis, multi-feature glyph intelligence, real-time shader effects, and local FFmpeg encoding.*
 
-[Demo & Gallery](#demo--visual-gallery) · [Download Portable Release](#download--portable-installation) · [Benchmarks](docs/BENCHMARKS.md) · [Cross-Platform Audit](docs/CROSS_PLATFORM_ASSESSMENT.md) · [Build & Test](#building-testing--benchmarking)
+[Demo & Gallery](#demo--visual-gallery) · [Portable Packaging](#portable-windows-packaging) · [Benchmarks](docs/BENCHMARKS.md) · [Platform Notes](docs/CROSS_PLATFORM_ASSESSMENT.md) · [Build & Test](#building-testing--benchmarking)
 
 </div>
 
@@ -65,10 +64,10 @@ app/        Entry point, Win32/GLFW borderless windowing, OpenGL 4.6 bootstrap, 
 core/       AppState, data models, FrameData, JSON configuration serialization (ConfigManager)
 ui/         Dear ImGui NEXUS custom theme, widgets, icons, modals (decoupled from rendering)
 video/      RAII FFmpeg video/audio probing, async decoder, BoundedFrameQueue
-rendering/  GlyphAtlas (GDI on Windows / FreeType on Linux), Sobel analysis, instanced GL 4.6 & shaders
+rendering/  GlyphAtlas (Win32 GDI), Sobel analysis, instanced GL 4.6 & shaders
 effects/    Modular grading and post-process effect chain configuration
 export/     Offline frame-by-frame renderer, FFmpeg muxer/encoder, audio sync & stream copy
-utils/      Thread-safe logger, Result<T>/Error, portable & OS user-data path resolution
+utils/      Thread-safe logger, Result<T>/Error, portable & %APPDATA% path resolution
 benchmarks/ Reproducible 720p -> 4K synthetic benchmark harness (prism_bench)
 tests/      doctest + CTest unit and GPU integration test suites
 scripts/    Windows portable bundle packaging script (package_windows_release.ps1)
@@ -77,20 +76,9 @@ assets/     #version 460 core GLSL shaders, SIL OFL 1.1 fonts, icons, default co
 
 ---
 
-## Download & Portable Installation
+## Portable Windows Packaging
 
-Automated portable Windows releases are published on tagged builds (`v*`) via [GitHub Releases](https://github.com/akshxdhh/PRISM/releases).
-
-1. Download **`PRISM-<version>-win64-portable.zip`** and **`PRISM-<version>-win64-portable.zip.sha256`**.
-2. Verify archive integrity before extracting:
-   ```powershell
-   certutil -hashfile .\PRISM-1.0.0-win64-portable.zip SHA256
-   Get-Content .\PRISM-1.0.0-win64-portable.zip.sha256
-   ```
-3. Extract the archive anywhere on Windows 10/11 (x64) and launch `prism.exe`.
-   - `portable.flag` keeps configuration and session logs stored beside `prism.exe` with zero registry modifications or external runtime installers required.
-
-### Packaging Locally
+Build and package a self-contained portable bundle locally on Windows 10/11 (x64):
 
 ```powershell
 cmake --preset windows-ninja-release
@@ -99,17 +87,18 @@ ctest --preset windows-ninja-release --output-on-failure
 powershell -ExecutionPolicy Bypass -File .\scripts\package_windows_release.ps1 -Version 1.0.0
 ```
 
+This creates `dist/PRISM-1.0.0-win64/` (marked with `portable.flag` so configuration and logs remain beside `prism.exe` with zero registry changes) and `dist/PRISM-1.0.0-win64-portable.zip`.
+
 ---
 
-## Cross-Platform Support
+## Supported Platform
 
 | Platform | Status | Notes |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64)** | **Primary Supported** | Borderless Win32 chrome, GDI glyphs, auto-fetched FFmpeg 8.1 DLLs, portable ZIP releases |
-| **Linux (x64)** | **Experimental (CI Built)** | Compiles & tests via `linux-ninja-debug` / `linux-ninja-release`; uses FreeType 2, XDG paths, `zenity`/`kdialog` dialogs, and system FFmpeg |
-| **macOS** | **Unsupported** | Apple caps OpenGL at **4.1** (`#version 410`); PRISM requires **OpenGL 4.6 Core** (`#version 460 core`) |
+| **Windows 10 / 11 (x64)** | **Supported** | Borderless Win32 chrome, GDI glyphs, auto-fetched FFmpeg 8.1 DLLs, portable ZIP packaging |
+| **Linux / macOS** | **Not Supported** | Requires Linux/macOS windowing, dialogs, font rasterization, and OpenGL 4.6 / Metal support (macOS caps OpenGL at 4.1) |
 
-See [docs/CROSS_PLATFORM_ASSESSMENT.md](docs/CROSS_PLATFORM_ASSESSMENT.md) for the full subsystem audit and macOS Metal/RHI migration roadmap.
+See [docs/CROSS_PLATFORM_ASSESSMENT.md](docs/CROSS_PLATFORM_ASSESSMENT.md) for the platform audit and future porting notes.
 
 ---
 
@@ -131,8 +120,7 @@ Full methodology and CLI instructions: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 ## Building, Testing & Benchmarking
 
 ### Prerequisites
-- **Windows**: CMake 3.24+, Ninja (or Visual Studio 2022), C++20 compiler (MinGW-w64 GCC 13+ UCRT64 or MSVC 19.3x+), Python 3 + `jinja2` (GLAD 2 generator).
-- **Linux (Ubuntu 24.04)**: `cmake ninja-build g++ pkg-config python3-jinja2 libgl-dev libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libfreetype-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev`.
+- **Windows 10 / 11 (x64)**: CMake 3.24+, Ninja (or Visual Studio 2022), C++20 compiler (MinGW-w64 GCC 13+ UCRT64 or MSVC 19.3x+), Python 3 + `jinja2` (GLAD 2 generator).
 
 ### Configure, Build & Run Tests
 
@@ -148,13 +136,6 @@ cmake --preset windows-ninja-release
 cmake --build --preset windows-ninja-release
 ctest --preset windows-ninja-release --output-on-failure
 .\build\windows-ninja-release\prism_bench.exe --resolutions 720p,1080p,1440p,4k --frames 30 --json bench.json --csv bench.csv
-```
-
-```bash
-# Linux Debug / Release & Headless Tests
-cmake --preset linux-ninja-release
-cmake --build --preset linux-ninja-release
-./build/linux-ninja-release/prism_tests --test-suite=unit
 ```
 
 ### Keyboard Shortcuts & CLI Flags

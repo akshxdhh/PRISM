@@ -10,9 +10,6 @@
 #endif
 #include <windows.h>
 #include <psapi.h>
-#elif defined(__linux__)
-#include <cstdlib>
-#include <unistd.h>
 #endif
 
 namespace prism::utils {
@@ -49,13 +46,6 @@ std::filesystem::path computeWritableDataRoot() {
     if (len > 0 && len < MAX_PATH) {
         return std::filesystem::path(localAppData) / "PRISM";
     }
-#elif defined(__linux__)
-    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg != nullptr && xdg[0] != '\0') {
-        return std::filesystem::path(xdg) / "PRISM";
-    }
-    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-        return std::filesystem::path(home) / ".local" / "share" / "PRISM";
-    }
 #endif
     return exeDir;
 }
@@ -73,16 +63,6 @@ std::size_t Paths::processWorkingSetMB() {
     if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)) != 0) {
         return static_cast<std::size_t>(pmc.WorkingSetSize / (1024u * 1024u));
     }
-#elif defined(__linux__)
-    std::ifstream statm("/proc/self/statm");
-    std::size_t totalPages = 0;
-    std::size_t residentPages = 0;
-    if (statm >> totalPages >> residentPages) {
-        const long pageBytes = sysconf(_SC_PAGESIZE);
-        if (pageBytes > 0) {
-            return (residentPages * static_cast<std::size_t>(pageBytes)) / (1024u * 1024u);
-        }
-    }
 #endif
     return 0;
 }
@@ -97,13 +77,6 @@ std::filesystem::path Paths::executableDir() {
     }
     if (len > 0) {
         return std::filesystem::path(buffer.data(), buffer.data() + len).parent_path();
-    }
-#elif defined(__linux__)
-    std::vector<char> buffer(4096);
-    const ssize_t len = readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
-    if (len > 0) {
-        buffer[static_cast<std::size_t>(len)] = '\0';
-        return std::filesystem::path(buffer.data()).parent_path();
     }
 #endif
     return std::filesystem::current_path();

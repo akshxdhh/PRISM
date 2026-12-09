@@ -40,26 +40,6 @@
             "inherits": "base",
             "generator": "Visual Studio 17 2022",
             "architecture": "x64"
-        },
-        {
-            "name": "linux-ninja-debug",
-            "displayName": "Linux Ninja Debug",
-            "inherits": "base",
-            "generator": "Ninja",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "PRISM_AUTO_FETCH_FFMPEG": "OFF"
-            }
-        },
-        {
-            "name": "linux-ninja-release",
-            "displayName": "Linux Ninja Release",
-            "inherits": "base",
-            "generator": "Ninja",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "PRISM_AUTO_FETCH_FFMPEG": "OFF"
-            }
         }
     ],
     "buildPresets": [
@@ -80,14 +60,6 @@
             "name": "windows-vs2022-release",
             "configurePreset": "windows-vs2022",
             "configuration": "Release"
-        },
-        {
-            "name": "linux-ninja-debug",
-            "configurePreset": "linux-ninja-debug"
-        },
-        {
-            "name": "linux-ninja-release",
-            "configurePreset": "linux-ninja-release"
         }
     ],
     "testPresets": [
@@ -101,20 +73,6 @@
         {
             "name": "windows-ninja-release",
             "configurePreset": "windows-ninja-release",
-            "output": {
-                "outputOnFailure": true
-            }
-        },
-        {
-            "name": "linux-ninja-debug",
-            "configurePreset": "linux-ninja-debug",
-            "output": {
-                "outputOnFailure": true
-            }
-        },
-        {
-            "name": "linux-ninja-release",
-            "configurePreset": "linux-ninja-release",
             "output": {
                 "outputOnFailure": true
             }

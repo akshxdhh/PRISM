@@ -13,10 +13,6 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#elif defined(PRISM_HAS_FREETYPE)
-#include <ft2build.h>
-#include FT_FREETYPE_H
-#include <filesystem>
 #endif
 
 namespace prism::rendering {
@@ -292,71 +288,12 @@ utils::Result<void> GlyphAtlas::buildCpuAtlas(int cellWidth, int cellHeight) {
     if (screenDc != nullptr) {
         ReleaseDC(nullptr, screenDc);
     }
-#elif defined(PRISM_HAS_FREETYPE)
-    FT_Library ftLib = nullptr;
-    if (FT_Init_FreeType(&ftLib) == 0 && ftLib != nullptr) {
-        static constexpr const char* kFontCandidates[] = {
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
-            "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf",
-            "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
-        };
-        FT_Face face = nullptr;
-        for (const char* path : kFontCandidates) {
-            if (std::filesystem::exists(path) && FT_New_Face(ftLib, path, 0, &face) == 0) {
-                break;
-            }
-        }
-        if (face != nullptr) {
-            const int pixelSize = std::max(12, static_cast<int>(std::lround(static_cast<double>(cellHeight_) * 0.78)));
-            FT_Set_Pixel_Sizes(face, 0, static_cast<FT_UInt>(pixelSize));
-            const int baselineY = (cellHeight_ * 3) / 4;
-
-            for (std::size_t i = 0; i < masterCodepoints.size(); ++i) {
-                const std::uint32_t cp = masterCodepoints[i];
-                allGlyphs_[i].codepoint = cp;
-                codepointToIndex_[cp] = i;
-
-                if (rasterizeBlockElement(i, cp)) {
-                    continue;
-                }
-
-                const int slotX = static_cast<int>(i % static_cast<std::size_t>(gridCols_));
-                const int slotY = static_cast<int>(i / static_cast<std::size_t>(gridCols_));
-                if (FT_Load_Char(face, cp, FT_LOAD_RENDER) == 0 && face->glyph != nullptr) {
-                    const FT_GlyphSlot g = face->glyph;
-                    const int bw = static_cast<int>(g->bitmap.width);
-                    const int bh = static_cast<int>(g->bitmap.rows);
-                    const int drawX = std::max(0, (cellWidth_ - bw) / 2);
-                    const int drawY = baselineY - g->bitmap_top;
-
-                    for (int py = 0; py < bh; ++py) {
-                        const int cy = drawY + py;
-                        if (cy < 0 || cy >= cellHeight_) continue;
-                        for (int px = 0; px < bw; ++px) {
-                            const int cx = drawX + px;
-                            if (cx < 0 || cx >= cellWidth_) continue;
-                            const std::uint8_t val = g->bitmap.buffer[static_cast<std::size_t>(py) * g->bitmap.pitch + px];
-                            const std::size_t dstX = static_cast<std::size_t>(slotX * cellWidth_ + cx);
-                            const std::size_t dstY = static_cast<std::size_t>(slotY * cellHeight_ + cy);
-                            atlasPixels_[dstY * static_cast<std::size_t>(atlasWidth_) + dstX] = val;
-                        }
-                    }
-                }
-                computeGlyphMetricsFromBitmap(i, slotX, slotY);
-            }
-            rasterized = true;
-            FT_Done_Face(face);
-        }
-        FT_Done_FreeType(ftLib);
-    }
 #endif
 
     if (!rasterized) {
         return utils::Error{
             .code = utils::ErrorCode::GraphicsInitFailed,
-            .message = "Failed to rasterize glyph atlas (no supported OS font backend)",
+            .message = "Failed to rasterize glyph atlas via GDI",
             .context = "GlyphAtlas::buildCpuAtlas"
         };
     }
