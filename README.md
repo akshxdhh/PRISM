@@ -132,7 +132,7 @@ Full methodology and CLI instructions: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ### Prerequisites
 - **Windows**: CMake 3.24+, Ninja (or Visual Studio 2022), C++20 compiler (MinGW-w64 GCC 13+ UCRT64 or MSVC 19.3x+), Python 3 + `jinja2` (GLAD 2 generator).
-- **Linux (Ubuntu 24.04)**: `cmake ninja-build g++ pkg-config python3-jinja2 libgl-dev libglu1-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libfreetype-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev`.
+- **Linux (Ubuntu 24.04)**: `cmake ninja-build g++ pkg-config python3-jinja2 libgl-dev libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libfreetype-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev`.
 
 ### Configure, Build & Run Tests
 
