@@ -278,6 +278,9 @@ set_target_properties(prism PROPERTIES
     OUTPUT_NAME "prism"
     WIN32_EXECUTABLE $<BOOL:$<CONFIG:Release>>
 )
+if(MSVC)
+    target_link_options(prism PRIVATE $<$<CONFIG:Release>:/ENTRY:mainCRTStartup>)
+endif()
 
 # Copy runtime assets & FFmpeg DLLs alongside target binary
 function(prism_bundle_runtime target_name)
