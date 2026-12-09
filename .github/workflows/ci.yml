@@ -75,18 +75,22 @@ jobs:
           if (-not $asset) { throw "Could not find Mesa3D release-msvc archive asset" }
           New-Item -ItemType Directory -Force -Path _ci_mesa | Out-Null
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile _ci_mesa/mesa.7z
-          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/opengl32.dll -y | Out-Null
-          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-debug/opengl32.dll -Force
+          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/*.dll -y | Out-Null
+          Get-ChildItem _ci_mesa/extracted/x64 -Filter *.dll | Select-Object Name, Length
+          Copy-Item _ci_mesa/extracted/x64/*.dll build/windows-ninja-debug/ -Force
 
       - name: Run Full CTest Suite (Debug, Software GL 4.6)
         env:
+          GALLIUM_DRIVER: "llvmpipe"
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
         run: |
           $ErrorActionPreference = "Continue"
           ctest --preset windows-ninja-debug --output-on-failure 2>&1 | Tee-Object -FilePath logs/win-debug-ctest.log
           $rc = $LASTEXITCODE
-          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-debug/opengl32.dll
+          foreach ($dll in (Get-ChildItem _ci_mesa/extracted/x64 -Filter *.dll)) {
+            Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path "build/windows-ninja-debug" $dll.Name)
+          }
           exit $rc
 
       - name: Configure Windows Release (windows-ninja-release)
@@ -104,14 +108,17 @@ jobs:
 
       - name: Run Full CTest Suite (Release, Software GL 4.6)
         env:
+          GALLIUM_DRIVER: "llvmpipe"
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
         run: |
-          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-release/opengl32.dll -Force
+          Copy-Item _ci_mesa/extracted/x64/*.dll build/windows-ninja-release/ -Force
           $ErrorActionPreference = "Continue"
           ctest --preset windows-ninja-release --output-on-failure 2>&1 | Tee-Object -FilePath logs/win-release-ctest.log
           $rc = $LASTEXITCODE
-          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-release/opengl32.dll
+          foreach ($dll in (Get-ChildItem _ci_mesa/extracted/x64 -Filter *.dll)) {
+            Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path "build/windows-ninja-release" $dll.Name)
+          }
           if ($rc -ne 0) { exit $rc }
 
       - name: Verify Release Binaries & FFmpeg DLLs

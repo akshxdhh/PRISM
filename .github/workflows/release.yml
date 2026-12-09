@@ -67,6 +67,7 @@ jobs:
       - name: Run Automated Unit & Software GL Tests Before Packaging
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GALLIUM_DRIVER: "llvmpipe"
           MESA_GL_VERSION_OVERRIDE: "4.6"
           MESA_GLSL_VERSION_OVERRIDE: "460"
         run: |
@@ -79,13 +80,15 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path _ci_mesa | Out-Null
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile _ci_mesa/mesa.7z
-          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/opengl32.dll -y | Out-Null
-          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-release/opengl32.dll -Force
+          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/*.dll -y | Out-Null
+          Copy-Item _ci_mesa/extracted/x64/*.dll build/windows-ninja-release/ -Force
 
           $ErrorActionPreference = "Continue"
           ctest --preset windows-ninja-release --output-on-failure 2>&1 | Tee-Object -FilePath logs/release-ctest.log
           $rc = $LASTEXITCODE
-          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-release/opengl32.dll
+          foreach ($dll in (Get-ChildItem _ci_mesa/extracted/x64 -Filter *.dll)) {
+            Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path "build/windows-ninja-release" $dll.Name)
+          }
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue _ci_mesa
           if ($rc -ne 0) { exit $rc }
 
