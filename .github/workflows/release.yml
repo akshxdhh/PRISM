@@ -58,7 +58,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path logs | Out-Null
           $ErrorActionPreference = "Continue"
-          cmake --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/release-configure.log
+          $py = Join-Path $env:pythonLocation "python.exe"
+          cmake --preset windows-ninja-release -DPython3_EXECUTABLE="$py" -DPython_EXECUTABLE="$py" 2>&1 | Tee-Object -FilePath logs/release-configure.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/release-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

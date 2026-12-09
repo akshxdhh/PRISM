@@ -50,7 +50,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path logs | Out-Null
           $ErrorActionPreference = "Continue"
-          cmake --preset windows-ninja-debug 2>&1 | Tee-Object -FilePath logs/win-debug-configure.log
+          $py = Join-Path $env:pythonLocation "python.exe"
+          cmake --preset windows-ninja-debug -DPython3_EXECUTABLE="$py" -DPython_EXECUTABLE="$py" 2>&1 | Tee-Object -FilePath logs/win-debug-configure.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Windows Debug
@@ -91,7 +92,8 @@ jobs:
       - name: Configure Windows Release (windows-ninja-release)
         run: |
           $ErrorActionPreference = "Continue"
-          cmake --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/win-release-configure.log
+          $py = Join-Path $env:pythonLocation "python.exe"
+          cmake --preset windows-ninja-release -DPython3_EXECUTABLE="$py" -DPython_EXECUTABLE="$py" 2>&1 | Tee-Object -FilePath logs/win-release-configure.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Windows Release
