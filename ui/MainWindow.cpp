@@ -66,6 +66,25 @@ std::string formatTimecode(double seconds) {
     return std::string(buf);
 }
 
+#if defined(__linux__)
+std::string runLinuxCommandCapture(const char* cmd) {
+    FILE* pipe = popen(cmd, "r");
+    if (pipe == nullptr) {
+        return {};
+    }
+    std::string out;
+    char buf[512]{};
+    while (std::fgets(buf, sizeof(buf), pipe) != nullptr) {
+        out.append(buf);
+    }
+    const int status = pclose(pipe);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
+        out.pop_back();
+    }
+    return (status == 0) ? out : std::string{};
+}
+#endif
+
 std::string browseForVideoFile() {
 #ifdef _WIN32
     wchar_t fileBuf[MAX_PATH]{};
@@ -84,6 +103,21 @@ std::string browseForVideoFile() {
             WideCharToMultiByte(CP_UTF8, 0, fileBuf, -1, utf8.data(), needed, nullptr, nullptr);
             return utf8;
         }
+    }
+#elif defined(__linux__)
+    std::string res = runLinuxCommandCapture(
+        "zenity --file-selection --title=\"Open Video File\" "
+        "--file-filter=\"Video Files | *.mp4 *.mkv *.mov *.avi *.webm *.m4v\" "
+        "--file-filter=\"All Files | *\" 2>/dev/null"
+    );
+    if (!res.empty()) {
+        return res;
+    }
+    res = runLinuxCommandCapture(
+        "kdialog --getopenfilename . \"*.mp4 *.mkv *.mov *.avi *.webm *.m4v|Video Files\" 2>/dev/null"
+    );
+    if (!res.empty()) {
+        return res;
     }
 #endif
     return {};
@@ -137,6 +171,18 @@ std::string browseForFolder(const std::string& initialDir) {
         CoUninitialize();
     }
     return result;
+#elif defined(__linux__)
+    (void)initialDir;
+    std::string res = runLinuxCommandCapture(
+        "zenity --file-selection --directory --title=\"Select Export Directory\" 2>/dev/null"
+    );
+    if (!res.empty()) {
+        return res;
+    }
+    res = runLinuxCommandCapture(
+        "kdialog --getexistingdirectory . 2>/dev/null"
+    );
+    return res;
 #else
     (void)initialDir;
     return {};

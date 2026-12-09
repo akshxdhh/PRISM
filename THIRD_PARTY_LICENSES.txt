@@ -57,3 +57,11 @@ dynamically links the following third-party open-source components:
 9. Oswald Font (assets/fonts/Oswald-Variable.ttf)
    License: SIL Open Font License 1.1
    URL: https://github.com/google/fonts/tree/main/ofl/oswald
+
+10. doctest v2.4.11 (test suite only)
+    License: MIT License
+    URL: https://github.com/doctest/doctest
+
+11. FreeType 2 (Linux builds via system package; Windows uses native GDI)
+    License: FreeType License (FTL) or GNU GPL v2.0
+    URL: https://freetype.org/

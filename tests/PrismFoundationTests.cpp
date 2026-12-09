@@ -384,6 +384,8 @@ bool waitUntil(Pred&& pred, std::chrono::milliseconds timeout = std::chrono::mil
 
 }  // namespace
 
+TEST_SUITE_BEGIN("unit");
+
 TEST_CASE("Result holds value or structured error") {
     prism::utils::Result<int> ok(42);
     REQUIRE(ok.hasValue());
@@ -731,6 +733,206 @@ TEST_CASE("AsyncVideoPlayer opens, buffers, steps, seeks, and plays without bloc
     player.closeAsync();
     CHECK(player.playbackState() == prism::core::PlaybackState::Idle);
 }
+
+TEST_CASE("ConfigManager handles missing files, malformed JSON, partial schemas, and file round-trip") {
+    const auto tempDir = std::filesystem::temp_directory_path();
+    const ScopedTempFile missingFile{tempDir / "prism_missing_cfg_test.json"};
+    std::filesystem::remove(missingFile.path);
+
+    auto missingRes = prism::core::ConfigManager::loadFromFile(missingFile.path);
+    REQUIRE_FALSE(missingRes.hasValue());
+    CHECK(missingRes.error().code == prism::utils::ErrorCode::FileNotFound);
+
+    const ScopedTempFile corruptFile{tempDir / "prism_corrupt_cfg_test.json"};
+    {
+        std::ofstream out(corruptFile.path, std::ios::binary | std::ios::trunc);
+        out << "{ invalid_json: [1, 2, ";
+    }
+    auto corruptRes = prism::core::ConfigManager::loadFromFile(corruptFile.path);
+    REQUIRE_FALSE(corruptRes.hasValue());
+    CHECK(corruptRes.error().code == prism::utils::ErrorCode::ParseError);
+
+    // Partial schema + null fields + extreme bounds clamp cleanly without crashing
+    auto partialRes = prism::core::ConfigManager::deserializeFromString(
+        R"({"window":{"width":120,"height":99999},"ascii":{"density":-10,"characterScale":99.0,"characterSet":"UnknownSet"},"effects":{"gamma":-2.0,"contrast":50.0},"renderer":{"previewQuality":"InvalidTier"}})"
+    );
+    REQUIRE(partialRes.hasValue());
+    CHECK(partialRes.value().window.width == 640);
+    CHECK(partialRes.value().window.height == 4320);
+    CHECK(partialRes.value().ascii.density == 10);
+    CHECK(partialRes.value().ascii.characterScale == doctest::Approx(2.5f));
+    CHECK(partialRes.value().ascii.characterSet == "Standard");
+    CHECK(partialRes.value().effects.gamma == doctest::Approx(0.3f));
+    CHECK(partialRes.value().effects.contrast == doctest::Approx(2.5f));
+    CHECK(partialRes.value().renderer.previewQuality == "Balanced");
+
+    // Full saveToFile + loadFromFile round-trip
+    const ScopedTempFile savedCfg{tempDir / "prism_saved_cfg_roundtrip.json"};
+    prism::core::AppConfig srcCfg = prism::core::ConfigManager::makeDefault();
+    srcCfg.window.width = 1600;
+    srcCfg.window.height = 960;
+    srcCfg.ascii.density = 78;
+    srcCfg.ascii.characterSet = "Dense";
+    srcCfg.effects.bloom = {true, 0.65f};
+    REQUIRE(prism::core::ConfigManager::saveToFile(savedCfg.path, srcCfg).hasValue());
+
+    auto loadedRes = prism::core::ConfigManager::loadFromFile(savedCfg.path);
+    REQUIRE(loadedRes.hasValue());
+    CHECK(loadedRes.value().window.width == 1600);
+    CHECK(loadedRes.value().window.height == 960);
+    CHECK(loadedRes.value().ascii.density == 78);
+    CHECK(loadedRes.value().ascii.characterSet == "Dense");
+    CHECK(loadedRes.value().effects.bloom.enabled == true);
+    CHECK(loadedRes.value().effects.bloom.intensity == doctest::Approx(0.65f));
+}
+
+TEST_CASE("VideoDecoder handles missing/corrupt media and extracts video/audio stream metadata") {
+    prism::video::VideoDecoder dec;
+    const auto tempDir = std::filesystem::temp_directory_path();
+
+    // Missing file
+    auto missRes = dec.open(tempDir / "prism_nonexistent_video_12345.mp4");
+    REQUIRE_FALSE(missRes.hasValue());
+    CHECK(missRes.error().code == prism::utils::ErrorCode::FileNotFound);
+
+    // Corrupt non-media bytes
+    const ScopedTempFile badMedia{tempDir / "prism_corrupt_media.mp4"};
+    {
+        std::ofstream out(badMedia.path, std::ios::binary | std::ios::trunc);
+        out << "NOT_A_VALID_VIDEO_CONTAINER_BYTES_0123456789";
+    }
+    auto badRes = dec.open(badMedia.path);
+    REQUIRE_FALSE(badRes.hasValue());
+    CHECK(badRes.error().code == prism::utils::ErrorCode::VideoOpenFailed);
+
+    // Valid AV MP4 probing
+    const ScopedTempFile avClip{tempDir / "prism_unit_probe_av.mp4"};
+    REQUIRE(createSyntheticVideoWithAudio(avClip.path, 320, 180, 24, 1.0));
+    auto avMeta = dec.open(avClip.path);
+    REQUIRE(avMeta.hasValue());
+    CHECK(avMeta.value().loaded);
+    CHECK(avMeta.value().width == 320);
+    CHECK(avMeta.value().height == 180);
+    CHECK(avMeta.value().fps == doctest::Approx(24.0).epsilon(0.05));
+    CHECK(avMeta.value().hasAudio);
+    CHECK(avMeta.value().audioCodecName == "aac");
+    CHECK(avMeta.value().audioSampleRate == 44100);
+    CHECK(avMeta.value().audioChannels == 2);
+    dec.close();
+
+    // Video-only MP4 probing
+    const ScopedTempFile silentClip{tempDir / "prism_unit_probe_silent.mp4"};
+    REQUIRE(createSyntheticVideo(silentClip.path, AV_CODEC_ID_MPEG4, 320, 180, 30, {0, 1, 2, 3, 4, 5}));
+    auto silentMeta = dec.open(silentClip.path);
+    REQUIRE(silentMeta.hasValue());
+    CHECK_FALSE(silentMeta.value().hasAudio);
+    CHECK(silentMeta.value().audioCodecName.empty());
+    CHECK(silentMeta.value().audioSampleRate == 0);
+    dec.close();
+}
+
+TEST_CASE("BoundedFrameQueue handles concurrent threads, close unblocking, and timestamps") {
+    prism::video::BoundedFrameQueue queue(4);
+    const std::uint64_t gen = queue.generation();
+    constexpr int kCount = 120;
+
+    std::atomic<int> consumed{0};
+    double lastPts = -1.0;
+    bool monotonic = true;
+
+    std::jthread producer([&] {
+        for (int i = 0; i < kCount; ++i) {
+            auto f = queue.acquireBuffer();
+            f.width = 8;
+            f.height = 8;
+            f.frameIndex = static_cast<std::uint64_t>(i);
+            f.ptsSeconds = static_cast<double>(i) / 30.0;
+            f.pixels.assign(8 * 8 * 4, static_cast<std::uint8_t>(i & 0xFF));
+            if (!queue.push(std::move(f), gen)) {
+                break;
+            }
+        }
+        queue.markEndOfStream(gen);
+    });
+
+    std::jthread consumer([&] {
+        prism::core::VideoFrame out;
+        while (queue.popWait(out)) {
+            if (out.ptsSeconds <= lastPts) {
+                monotonic = false;
+            }
+            lastPts = out.ptsSeconds;
+            consumed.fetch_add(1);
+            queue.recycleFrame(std::move(out));
+        }
+    });
+
+    producer.join();
+    consumer.join();
+    CHECK(consumed.load() == kCount);
+    CHECK(monotonic);
+
+    // Close unblocks a waiting consumer immediately
+    queue.reopen();
+    std::jthread blockedConsumer([&] {
+        prism::core::VideoFrame out;
+        CHECK_FALSE(queue.popWait(out));
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    queue.close();
+    blockedConsumer.join();
+}
+
+TEST_CASE("Export validation guards invalid inputs, formats, and AsciiExporter paths") {
+    CHECK(std::string(prism::export_io::exportFormatExtension(prism::export_io::ExportFormat::MP4)) == ".mp4");
+    CHECK(std::string(prism::export_io::exportFormatExtension(prism::export_io::ExportFormat::WebM)) == ".webm");
+    CHECK(std::string(prism::export_io::exportFormatExtension(prism::export_io::ExportFormat::GIF)) == ".gif");
+    CHECK(std::string(prism::export_io::exportFormatExtension(prism::export_io::ExportFormat::PNG)) == ".png");
+    CHECK(std::string(prism::export_io::exportFormatExtension(prism::export_io::ExportFormat::PngSequence)) == ".png");
+
+    prism::export_io::ExportManager mgr;
+    prism::export_io::ExportJobConfig badJob;
+
+    // Missing source file
+    badJob.sourceVideoPath = (std::filesystem::temp_directory_path() / "prism_does_not_exist_999.mp4").string();
+    auto r1 = mgr.startExport(badJob);
+    REQUIRE_FALSE(r1.hasValue());
+    CHECK(r1.error().code == prism::utils::ErrorCode::FileNotFound);
+
+    // Invalid output dimensions
+    const ScopedTempFile dummySrc{std::filesystem::temp_directory_path() / "prism_export_val_src.mp4"};
+    REQUIRE(createSyntheticVideo(dummySrc.path, AV_CODEC_ID_MPEG4, 160, 120, 24, {0, 1, 2}));
+    badJob.sourceVideoPath = dummySrc.path.string();
+    badJob.outputWidth = 8;
+    badJob.outputHeight = 8;
+    auto r2 = mgr.startExport(badJob);
+    REQUIRE_FALSE(r2.hasValue());
+    CHECK(r2.error().code == prism::utils::ErrorCode::InvalidArgument);
+
+    // Invalid time range (end <= start) for MP4
+    badJob.outputWidth = 320;
+    badJob.outputHeight = 180;
+    badJob.startTimeSeconds = 2.0;
+    badJob.endTimeSeconds = 1.0;
+    auto r3 = mgr.startExport(badJob);
+    REQUIRE_FALSE(r3.hasValue());
+    CHECK(r3.error().code == prism::utils::ErrorCode::InvalidArgument);
+
+    // AsciiExporter plain_txt vs ansi_txt output and empty frame guard
+    prism::core::AsciiFrame emptyAscii;
+    prism::core::ExportConfig expCfg;
+    auto emptyRes = prism::export_io::AsciiExporter::writeFrameToFile(
+        std::filesystem::temp_directory_path() / "prism_empty_ascii.txt",
+        emptyAscii,
+        expCfg
+    );
+    REQUIRE_FALSE(emptyRes.hasValue());
+    CHECK(emptyRes.error().code == prism::utils::ErrorCode::ExportError);
+}
+
+TEST_SUITE_END();
+
+TEST_SUITE_BEGIN("gpu");
 
 TEST_CASE("GlyphAtlas builds Standard, Extended ASCII, Dense, Geometric, and Minimal sets with valid metrics") {
     prism::rendering::GlyphAtlas atlas;
@@ -1226,6 +1428,8 @@ TEST_CASE("ExportManager exports MP4 with audio, WebM, GIF, PNG, PNG sequence, V
     mgr.shutdown(&renderer);
     renderer.shutdown();
 }
+
+TEST_SUITE_END();
 
 TEST_CASE("Release readiness: 1080p/1440p, high density, all effects, quality tiers, long memory bounds, and GPU exhaustion") {
     // 1. Config persistence for preview quality & adaptive resolution
@@ -2397,3 +2601,5 @@ TEST_CASE("Audio export configuration: detection, MP4 stream copy, WebM Opus tra
     mgr.shutdown(&renderer);
     renderer.shutdown();
 }
+
+TEST_SUITE_END();

@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    name: Windows x64 (Debug + Release)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python (for Ninja & GLAD Jinja2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Ninja and Jinja2
+        run: |
+          python -m pip install --upgrade pip
+          pip install ninja jinja2
+
+      - name: Configure MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Cache FFmpeg Dev Archive
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: third_party/ffmpeg
+          key: win64-ffmpeg-${{ hashFiles('CMakeLists.txt', 'cmake/FindFFmpeg.cmake') }}
+
+      - name: Configure Windows Debug (windows-ninja-debug)
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          $ErrorActionPreference = "Continue"
+          cmake --preset windows-ninja-debug 2>&1 | Tee-Object -FilePath logs/win-debug-configure.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows Debug
+        run: |
+          $ErrorActionPreference = "Continue"
+          cmake --build --preset windows-ninja-debug 2>&1 | Tee-Object -FilePath logs/win-debug-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run CPU Unit Tests (Debug)
+        run: |
+          .\build\windows-ninja-debug\prism_tests.exe --test-suite=unit
+
+      - name: Set up Software OpenGL 4.6 (Mesa3D llvmpipe) for GPU Tests
+        id: mesa-setup
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $headers = @{ "Accept" = "application/vnd.github+json"; "Authorization" = "Bearer $env:GITHUB_TOKEN" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest" -Headers $headers
+          $asset = $rel.assets | Where-Object { $_.name -match "mesa3d-.*-release-msvc\.7z$" } | Select-Object -First 1
+          if (-not $asset) { throw "Could not find Mesa3D release-msvc archive asset" }
+          New-Item -ItemType Directory -Force -Path _ci_mesa | Out-Null
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile _ci_mesa/mesa.7z
+          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/opengl32.dll -y | Out-Null
+          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-debug/opengl32.dll -Force
+
+      - name: Run Full CTest Suite (Debug, Software GL 4.6)
+        env:
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
+        run: |
+          $ErrorActionPreference = "Continue"
+          ctest --preset windows-ninja-debug --output-on-failure 2>&1 | Tee-Object -FilePath logs/win-debug-ctest.log
+          $rc = $LASTEXITCODE
+          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-debug/opengl32.dll
+          exit $rc
+
+      - name: Configure Windows Release (windows-ninja-release)
+        run: |
+          $ErrorActionPreference = "Continue"
+          cmake --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/win-release-configure.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows Release
+        run: |
+          $ErrorActionPreference = "Continue"
+          cmake --build --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/win-release-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Full CTest Suite (Release, Software GL 4.6)
+        env:
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
+        run: |
+          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-release/opengl32.dll -Force
+          $ErrorActionPreference = "Continue"
+          ctest --preset windows-ninja-release --output-on-failure 2>&1 | Tee-Object -FilePath logs/win-release-ctest.log
+          $rc = $LASTEXITCODE
+          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-release/opengl32.dll
+          if ($rc -ne 0) { exit $rc }
+
+      - name: Verify Release Binaries & FFmpeg DLLs
+        run: |
+          foreach ($f in @("prism.exe", "prism_tests.exe", "prism_bench.exe")) {
+            $p = Join-Path "build/windows-ninja-release" $f
+            if (-not (Test-Path $p)) { throw "Missing expected Release binary: $p" }
+          }
+          foreach ($dll in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swscale-*.dll", "swresample-*.dll")) {
+            if (-not (Get-ChildItem "build/windows-ninja-release" -Filter $dll)) {
+              throw "Missing FFmpeg runtime DLL matching $dll"
+            }
+          }
+
+      - name: Upload Windows Build & Test Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-logs
+          path: |
+            logs/*.log
+            build/windows-ninja-debug/Testing/Temporary/LastTest.log
+            build/windows-ninja-release/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
+  linux-x64:
+    name: Linux x64 (Debug + Release)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config python3-jinja2 \
+            libgl-dev libglu1-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libfreetype-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
+            xvfb mesa-utils
+
+      - name: Configure & Build Linux Debug (linux-ninja-debug)
+        run: |
+          mkdir -p logs
+          cmake --preset linux-ninja-debug 2>&1 | tee logs/linux-debug-configure.log
+          cmake --build --preset linux-ninja-debug 2>&1 | tee logs/linux-debug-build.log
+
+      - name: Run CPU Unit Tests (Linux Debug)
+        run: |
+          ./build/linux-ninja-debug/prism_tests --test-suite=unit | tee logs/linux-debug-unit.log
+
+      - name: Configure & Build Linux Release (linux-ninja-release)
+        run: |
+          cmake --preset linux-ninja-release 2>&1 | tee logs/linux-release-configure.log
+          cmake --build --preset linux-ninja-release 2>&1 | tee logs/linux-release-build.log
+
+      - name: Run Full CTest Suite (Linux Release + Xvfb Software GL 4.6)
+        run: |
+          ./build/linux-ninja-release/prism_tests --test-suite=unit | tee logs/linux-release-unit.log
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
+            ctest --preset linux-ninja-release --output-on-failure 2>&1 | tee logs/linux-release-ctest.log
+
+      - name: Upload Linux Build & Test Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-logs
+          path: |
+            logs/*.log
+            build/linux-ninja-debug/Testing/Temporary/LastTest.log
+            build/linux-ninja-release/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

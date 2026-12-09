@@ -1,0 +1,169 @@
+name: Windows Portable Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 1.0.0) for dry-run packaging"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    name: Build, Test & Publish Portable Win64 Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Release Version
+        id: ver
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -match "^v(.+)$") {
+            $ver = $Matches[1]
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $ver = "${{ github.event.inputs.version }}"
+            if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "1.0.0" }
+            $tag = "v$ver"
+          }
+          Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved version=$ver tag=$tag"
+
+      - name: Set up Python (for Ninja & GLAD Jinja2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Ninja and Jinja2
+        run: |
+          python -m pip install --upgrade pip
+          pip install ninja jinja2
+
+      - name: Configure MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure & Build Release (windows-ninja-release)
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          $ErrorActionPreference = "Continue"
+          cmake --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/release-configure.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build --preset windows-ninja-release 2>&1 | Tee-Object -FilePath logs/release-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Automated Unit & Software GL Tests Before Packaging
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MESA_GL_VERSION_OVERRIDE: "4.6"
+          MESA_GLSL_VERSION_OVERRIDE: "460"
+        run: |
+          .\build\windows-ninja-release\prism_tests.exe --test-suite=unit
+
+          $headers = @{ "Accept" = "application/vnd.github+json"; "Authorization" = "Bearer $env:GITHUB_TOKEN" }
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest" -Headers $headers
+          $asset = $rel.assets | Where-Object { $_.name -match "mesa3d-.*-release-msvc\.7z$" } | Select-Object -First 1
+          if (-not $asset) { throw "Could not find Mesa3D asset for GPU test verification" }
+
+          New-Item -ItemType Directory -Force -Path _ci_mesa | Out-Null
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile _ci_mesa/mesa.7z
+          7z x _ci_mesa/mesa.7z -o_ci_mesa/extracted x64/opengl32.dll -y | Out-Null
+          Copy-Item _ci_mesa/extracted/x64/opengl32.dll build/windows-ninja-release/opengl32.dll -Force
+
+          $ErrorActionPreference = "Continue"
+          ctest --preset windows-ninja-release --output-on-failure 2>&1 | Tee-Object -FilePath logs/release-ctest.log
+          $rc = $LASTEXITCODE
+          Remove-Item -Force -ErrorAction SilentlyContinue build/windows-ninja-release/opengl32.dll
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue _ci_mesa
+          if ($rc -ne 0) { exit $rc }
+
+      - name: Run Portable Windows Packaging Script
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\scripts\package_windows_release.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Verify Portable Package Contents
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $stage = "dist/PRISM-$ver-win64"
+          $zip = "dist/PRISM-$ver-win64-portable.zip"
+
+          if (-not (Test-Path $zip)) { throw "Missing portable archive: $zip" }
+
+          $requiredFiles = @(
+            "prism.exe",
+            "LICENSE",
+            "THIRD_PARTY_LICENSES.txt",
+            "README.md",
+            "portable.flag"
+          )
+          foreach ($rf in $requiredFiles) {
+            $fp = Join-Path $stage $rf
+            if (-not (Test-Path $fp)) { throw "Missing required portable file: $fp" }
+          }
+
+          $requiredDirs = @(
+            "assets/shaders",
+            "assets/fonts",
+            "assets/icons"
+          )
+          foreach ($rd in $requiredDirs) {
+            $dp = Join-Path $stage $rd
+            if (-not (Test-Path $dp)) { throw "Missing required asset directory: $dp" }
+            if (-not (Get-ChildItem $dp -File -Recurse)) { throw "Empty asset directory: $dp" }
+          }
+
+          foreach ($dllPattern in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swscale-*.dll", "swresample-*.dll")) {
+            if (-not (Get-ChildItem $stage -Filter $dllPattern)) {
+              throw "Missing required FFmpeg runtime DLL: $dllPattern"
+            }
+          }
+
+          # Safety check: ensure software Mesa opengl32.dll was never bundled into the release ZIP
+          if (Test-Path (Join-Path $stage "opengl32.dll")) {
+            throw "Unexpected test-only opengl32.dll found inside release bundle!"
+          }
+
+          Write-Host "Verified all portable release package contents for PRISM $ver."
+
+      - name: Generate SHA256 Checksum
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $zipName = "PRISM-$ver-win64-portable.zip"
+          $zipPath = Join-Path "dist" $zipName
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Set-Content -Path "$zipPath.sha256" -Encoding ASCII
+          Get-Content "$zipPath.sha256"
+
+      - name: Upload Release Build Logs & Archive Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRISM-${{ steps.ver.outputs.version }}-win64-bundle
+          path: |
+            logs/*.log
+            dist/PRISM-${{ steps.ver.outputs.version }}-win64-portable.zip
+            dist/PRISM-${{ steps.ver.outputs.version }}-win64-portable.zip.sha256
+          if-no-files-found: ignore
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "PRISM ${{ steps.ver.outputs.tag }} (Windows x64 Portable)"
+          generate_release_notes: true
+          files: |
+            dist/PRISM-${{ steps.ver.outputs.version }}-win64-portable.zip
+            dist/PRISM-${{ steps.ver.outputs.version }}-win64-portable.zip.sha256

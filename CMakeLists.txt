@@ -15,6 +15,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(PRISM_BUILD_TESTS "Build PRISM unit test suite" ON)
+option(PRISM_BUILD_BENCHMARKS "Build PRISM performance benchmark suite" ON)
 option(PRISM_AUTO_FETCH_FFMPEG "Automatically download prebuilt FFmpeg dev archive on Windows if not found" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -199,6 +200,12 @@ target_include_directories(prism_rendering PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(prism_rendering PUBLIC prism_core prism_utils glad_gl_core_46 OpenGL::GL)
 if(WIN32)
     target_link_libraries(prism_rendering PRIVATE gdi32)
+elseif(UNIX AND NOT APPLE)
+    find_package(Freetype QUIET)
+    if(Freetype_FOUND)
+        target_link_libraries(prism_rendering PRIVATE Freetype::Freetype)
+        target_compile_definitions(prism_rendering PRIVATE PRISM_HAS_FREETYPE=1)
+    endif()
 endif()
 prism_apply_warnings(prism_rendering)
 
@@ -358,4 +365,25 @@ if(PRISM_BUILD_TESTS)
     prism_bundle_runtime(prism_tests)
 
     add_test(NAME prism_foundation_tests COMMAND prism_tests)
+endif()
+
+if(PRISM_BUILD_BENCHMARKS)
+    add_executable(prism_bench
+        benchmarks/PrismBenchmark.cpp
+    )
+    target_include_directories(prism_bench PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(prism_bench PRIVATE
+        prism_core
+        prism_utils
+        prism_effects
+        prism_export
+        prism_video
+        prism_rendering
+        glad_gl_core_46
+        glfw
+        FFmpeg::FFmpeg
+    )
+    prism_apply_warnings(prism_bench)
+    prism_apply_exe_link_options(prism_bench)
+    prism_bundle_runtime(prism_bench)
 endif()
