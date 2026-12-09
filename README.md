@@ -5,12 +5,13 @@
 **Local GPU-Accelerated Video-to-ASCII Studio (C++20 / OpenGL 4.6 Core / FFmpeg)**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-D7FF00?style=flat-square&labelColor=080908)
+[![Release](https://img.shields.io/badge/release-v1.0.0%20Portable-D7FF00?style=flat-square&labelColor=080908)](https://github.com/akshxdhh/PRISM/releases/tag/v1.0.0)
 ![Graphics](https://img.shields.io/badge/OpenGL-4.6%20Core-141613?style=flat-square&labelColor=080908)
 ![License](https://img.shields.io/badge/license-GPL%20v3-303329?style=flat-square&labelColor=080908)
 
 *Signal to ASCII. 100% offline GPU character synthesis, multi-feature glyph intelligence, real-time shader effects, and local FFmpeg encoding.*
 
-[Demo & Gallery](#demo--visual-gallery) · [Portable Packaging](#portable-windows-packaging) · [Benchmarks](docs/BENCHMARKS.md) · [Platform Notes](docs/CROSS_PLATFORM_ASSESSMENT.md) · [Build & Test](#building-testing--benchmarking)
+[Demo & Gallery](#demo--visual-gallery) · [Download v1.0.0](#download--portable-installation) · [Benchmarks](docs/BENCHMARKS.md) · [Platform Notes](docs/CROSS_PLATFORM_ASSESSMENT.md) · [Build & Test](#building-testing--benchmarking)
 
 </div>
 
@@ -18,18 +19,17 @@
 
 ## Demo & Visual Gallery
 
-### Walkthrough Demo Video (Placeholder — Interactive Recording Checklist)
+![PRISM Live Application Demo](docs/media/prism_demo.gif)
 
-> **Status:** No synthetic demo video is committed here; an unlocked interactive Windows session is required to record cursor movement and live interactions cleanly (`SetCursorPos` is blocked under lock-screen/headless isolation).
+**[Watch Full 1440×900 30 FPS Demo Video (MP4, 35s)](docs/media/prism_demo.mp4)** · **[Visual PDF Walkthrough](PRISM_Screenshots_Guide.pdf)**
 
-Once captured (`1280x800` or `1440x900`, `30 FPS`, ~30–45 seconds via OBS Studio or Xbox Game Bar), save as `docs/media/prism_demo.mp4` using this shot list:
-
-1. **00:00 – 00:05 · Application Launch**: Start `prism.exe` cleanly into the borderless NEXUS dark canvas (`DROP MEDIA HERE`).
-2. **00:05 – 00:11 · Video Import**: Drag-and-drop an MP4/MOV/WebM clip (with audio) onto the viewport; show `01 // VIDEO` metadata populate.
-3. **00:11 – 00:17 · Original vs. ASCII Comparison**: Toggle `ORIGINAL` <-> `ASCII` in the preview toolbar and adjust character density (`LOW` / `MED` / `HIGH`).
-4. **00:17 – 00:24 · Real-Time GPU Effects**: Enable `05 // EFFECTS`, dial `Bloom`, `Scanlines`, `Chromatic Aberration`, and `Master Mix`.
-5. **00:24 – 00:31 · Playback & Scrubbing**: Play/Pause (`Space`), drag the lime timeline playhead, and step frames (`Left` / `Right`).
-6. **00:31 – 00:40 · Offline Export & Audio Control**: Open `EXPORT`, inspect `AUDIO // AAC`, toggle `Include original audio` enabled/disabled, and start/cancel or complete a local export.
+Captured directly from live PRISM execution (`OpenGL 4.6` + `FFmpeg`):
+1. **Launch & Empty State**: Borderless NEXUS dark canvas (`DROP MEDIA HERE`).
+2. **Media Import**: Loads 1080p MP4 with AAC audio and populates `01 // VIDEO` metadata.
+3. **Original vs. ASCII Comparison**: Switches cleanly between source frames and GPU-instanced ASCII + `Dense` preset.
+4. **Real-Time GPU Effects**: Enables `Bloom`, `Scanlines`, `Chromatic Aberration`, `Colour Gradients`, and `Glitch`.
+5. **Playback & Scrubbing**: Pauses, seeks across timeline timestamps, steps frame-by-frame, and resumes playback.
+6. **Offline Export & Audio Control**: Opens Export modal (`AUDIO // AAC // 48000 HZ // 2 CH`), toggles `Include original audio` off/on, and exports an MP4 clip.
 
 ### Screenshot Gallery (`docs/screenshots/`)
 
@@ -76,9 +76,19 @@ assets/     #version 460 core GLSL shaders, SIL OFL 1.1 fonts, icons, default co
 
 ---
 
-## Portable Windows Packaging
+## Download & Portable Installation
 
-Build and package a self-contained portable bundle locally on Windows 10/11 (x64):
+Download the self-contained Windows 10/11 (x64) portable release from [GitHub Releases (`v1.0.0`)](https://github.com/akshxdhh/PRISM/releases/tag/v1.0.0):
+
+1. Download **`PRISM-1.0.0-win64-portable.zip`** and **`PRISM-1.0.0-win64-portable.zip.sha256`**.
+2. Verify SHA256 checksum before extracting:
+   ```powershell
+   certutil -hashfile .\PRISM-1.0.0-win64-portable.zip SHA256
+   Get-Content .\PRISM-1.0.0-win64-portable.zip.sha256
+   ```
+3. Extract anywhere on Windows 10/11 (x64) and launch `prism.exe` (`portable.flag` keeps settings and logs inside the extracted folder with zero registry writes or external dependencies).
+
+### Packaging Locally
 
 ```powershell
 cmake --preset windows-ninja-release
@@ -86,8 +96,6 @@ cmake --build --preset windows-ninja-release
 ctest --preset windows-ninja-release --output-on-failure
 powershell -ExecutionPolicy Bypass -File .\scripts\package_windows_release.ps1 -Version 1.0.0
 ```
-
-This creates `dist/PRISM-1.0.0-win64/` (marked with `portable.flag` so configuration and logs remain beside `prism.exe` with zero registry changes) and `dist/PRISM-1.0.0-win64-portable.zip`.
 
 ---
 
